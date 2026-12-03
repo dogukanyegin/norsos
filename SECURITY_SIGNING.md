@@ -1,0 +1,3 @@
+# Release signing
+
+Set `KEYSTORE_PATH`, `STORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD` in the build environment or CI secret manager. Do not commit the keystore or credentials. Release builds must not use a debug keystore or default passwords. Preserve the established Play App Signing key lineage; coordinate upload-key rotation through the Play Console. Debug builds use the Android plugin's default development signing. Android package signing remains dependent on platform-supported algorithms; do not substitute an unsupported ML-DSA signature for APK signing. Build and verify both debug and release variants before distributing.
