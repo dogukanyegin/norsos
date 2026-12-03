@@ -8,6 +8,17 @@ plugins {
   alias(libs.plugins.google.services)
 }
 
+// Release credentials must come from the deployment environment.
+val releaseKeystorePath = System.getenv("KEYSTORE_PATH")
+val releaseStorePassword = System.getenv("STORE_PASSWORD")
+val releaseKeyAlias = System.getenv("KEY_ALIAS")
+val releaseKeyPassword = System.getenv("KEY_PASSWORD")
+val releaseSigningConfigured = !releaseKeystorePath.isNullOrBlank() &&
+    file(releaseKeystorePath).isFile && !releaseStorePassword.isNullOrBlank() &&
+    !releaseKeyAlias.isNullOrBlank() && !releaseKeyPassword.isNullOrBlank() &&
+    releaseStorePassword != "android" && releaseKeyPassword != "android" &&
+    releaseKeyAlias != "androiddebugkey"
+
 android {
   namespace = "com.example.norsos"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
@@ -24,26 +35,12 @@ android {
 
   signingConfigs {
     create("release") {
-      val keystorePath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks"
-      val keystoreFile = file(keystorePath)
-      if (keystoreFile.exists()) {
-        storeFile = keystoreFile
-        storePassword = System.getenv("STORE_PASSWORD") ?: "android"
-        keyAlias = System.getenv("KEY_ALIAS") ?: "upload"
-        keyPassword = System.getenv("KEY_PASSWORD") ?: "android"
-      } else {
-        // Fallback to debug keystore when release keystore is not yet provided by user
-        storeFile = file("${rootDir}/debug.keystore")
-        storePassword = "android"
-        keyAlias = "androiddebugkey"
-        keyPassword = "android"
+      if (releaseSigningConfigured) {
+        storeFile = file(requireNotNull(releaseKeystorePath))
+        storePassword = releaseStorePassword
+        keyAlias = releaseKeyAlias
+        keyPassword = releaseKeyPassword
       }
-    }
-    create("debugConfig") {
-      storeFile = file("${rootDir}/debug.keystore")
-      storePassword = "android"
-      keyAlias = "androiddebugkey"
-      keyPassword = "android"
     }
   }
 
@@ -54,7 +51,6 @@ android {
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       signingConfig = signingConfigs.getByName("release")
     }
-    debug { signingConfig = signingConfigs.getByName("debugConfig") }
   }
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_11
@@ -68,6 +64,14 @@ android {
   dependenciesInfo {
     includeInApk = false
     includeInBundle = true
+  }
+}
+
+// Fail closed for release builds; the Android plugin's ordinary debug signing
+// remains available for debug builds without a production keystore.
+tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+  doFirst {
+    check(releaseSigningConfigured) { "Release signing requires KEYSTORE_PATH, STORE_PASSWORD, KEY_ALIAS and KEY_PASSWORD; debug credentials are not permitted." }
   }
 }
 
